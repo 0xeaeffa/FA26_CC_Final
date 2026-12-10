@@ -27,7 +27,11 @@ faaah.mp3
 
 ### players
 1. worm
+    - player arranges the tile to form path for worm
+    - mouse control
 2. birb
+    - webcam -> handtracking
+    - bird flies over the city slowly
 
 ### sfx
 1. bgm - city sound/upbeat music
@@ -57,6 +61,8 @@ faaah.mp3
 
 ### assets
 1. building texture (SKETCH BY HAND)
+    - top view (roof)
+    - side view
 2. bird shadow (png sequence)
 3. apple rotation render (png sequence)
 4. worm - head, body, tail (procedural construction)
