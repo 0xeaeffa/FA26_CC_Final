@@ -2,7 +2,8 @@
 faaah.mp3
 
 
-## ideas
+
+## Ideas
 1. something in 3d space (find libraries for that)
     - 3d city (tiles)
 2. something in cell automata
@@ -10,7 +11,7 @@ faaah.mp3
 3. something something
     - worm
 
-## assets
+## Assets
 ### tiles
 1. 1 way tile
     |- 
@@ -22,6 +23,7 @@ faaah.mp3
     |- 
 5. T tile
     |-
+6. apple tile (end)
 
 ### players
 1. worm
@@ -36,3 +38,23 @@ faaah.mp3
     |- worm bite apple (win)
     |- bird kill worm (lose)
 
+## Task
+### project setup
+1. camera properties (isometric)
+2. lighting maybe (in the tune of call me maybe)
+
+### tiles
+1. tile aesthetic/variation
+2. tile states
+3. tile mapping
+4. tile-player interaction (boudning box)
+
+### players
+1. starting screen (port connection)
+2. worm (tile) control (player 1)
+3. bird control (player 2)
+4. ending states
+
+### assets
+1. building texture
+2. 
