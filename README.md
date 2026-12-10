@@ -56,5 +56,7 @@ faaah.mp3
 4. ending states
 
 ### assets
-1. building texture
-2. 
+1. building texture (SKETCH BY HAND)
+2. bird shadow (png sequence)
+3. apple rotation render (png sequence)
+4. worm - head, body, tail (procedural construction)
