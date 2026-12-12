@@ -30,36 +30,15 @@ let grid = [];
 
 // dragging tiles
 const LIFT = 120;                   // how high a carried tile floats
-let held = null;                    // { row, col, by } of the tile being carried, or null
-let pointer = { x: 0, y: 0 };       // mouse or hand position, in screen pixels
+let held = null;                    // { row, col } of the tile being carried, or null
+let pointer = { x: 0, y: 0 };       // mouse position, in screen pixels
 let floorMap = {};                  // used to turn screen pixels into positions on the map
-
-// hand tracking (ml5 handPose)
-const PINCH_GRAB = 30;              // fingertips closer than this (video pixels) = grab
-const PINCH_RELEASE = 50;           // further apart than this = let go
-let video;
-let handPose;
-let hands = [];
-let pinching = false;
-let handLostFrames = 0;
-
-// the picture that follows the hand (the hotspot is the pixel that points)
-const HAND_CURSOR = 'https://cdn.cursors-4u.net/previews/wii-1-open-palm-361cf70c-32.webp';
-const HOTSPOT = { x: 42, y: 34 };
-let handCursor;
 
 
 async function setup() {
   createCanvas(windowWidth, windowHeight, WEBGL);
   setupCamera();
   makeGrid();
-  startHandTracking();              // not awaited, so the map shows while the model loads
-
-  handCursor = createImg(HAND_CURSOR, 'hand cursor');
-  handCursor.style('pointer-events', 'none');      // clicks go through it to the canvas
-  handCursor.style('z-index', '10');
-  handCursor.style('transform-origin', HOTSPOT.x + 'px ' + HOTSPOT.y + 'px');
-  handCursor.hide();
 }
 
 
@@ -67,19 +46,15 @@ function draw() {
   background(COLORS.background);
   updateFloorMap();
 
-  // the hand steers the pointer when it's on camera, otherwise the mouse does
-  const handOnCamera = updateHand();
-  if (!handOnCamera) {
-    pointer.x = mouseX;
-    pointer.y = mouseY;
-  }
+  pointer.x = mouseX;
+  pointer.y = mouseY;
 
   ambientLight(140);
   directionalLight(255, 255, 255, -0.4, 1, -0.6);
   noStroke();
 
   drawGrid();
-  drawDragging(handOnCamera);
+  drawDragging();
 }
 
 
@@ -166,33 +141,33 @@ function isApple(spot) {
 }
 
 
-// ================= dragging tiles (mouse + hand) =================
+// ================= dragging tiles with the mouse =================
 
 function mousePressed() {
   pointer.x = mouseX;
   pointer.y = mouseY;
-  grabTile('mouse');
+  grabTile();
 }
 
 
 function mouseReleased() {
-  if (held && held.by === 'mouse') dropTile();
+  dropTile();
 }
 
 
 // pick up the tile under the pointer (the apple stays put)
-function grabTile(by) {
+function grabTile() {
   const spot = tileAt(pointer.x, pointer.y);
-  if (spot && !isApple(spot)) held = { row: spot.row, col: spot.col, by: by };
+  if (spot && !isApple(spot)) held = { row: spot.row, col: spot.col };
 }
 
 
 // put the carried tile down: it swaps places with the tile under the pointer.
-// over the apple, off the map, or cancel = true: it goes back where it came from
-function dropTile(cancel = false) {
+// over the apple or off the map: it goes back where it came from
+function dropTile() {
   if (!held) return;
   const spot = tileAt(pointer.x, pointer.y);
-  if (!cancel && spot && !isApple(spot)) {
+  if (spot && !isApple(spot)) {
     const carried = grid[held.row][held.col];
     grid[held.row][held.col] = grid[spot.row][spot.col];
     grid[spot.row][spot.col] = carried;
@@ -243,7 +218,7 @@ function tileAt(px, py) {
 }
 
 
-function drawDragging(handOnCamera) {
+function drawDragging() {
   // outline the tile under the pointer (yellow while carrying)
   const spot = tileAt(pointer.x, pointer.y);
   if (spot && !(held === null && isApple(spot))) {
@@ -271,15 +246,6 @@ function drawDragging(handOnCamera) {
     box(TILE, 10, TILE);
     pop();
   }
-
-  // the hand cursor picture follows the hand, a little smaller while pinching
-  if (handOnCamera) {
-    handCursor.show();
-    handCursor.position(pointer.x - HOTSPOT.x, pointer.y - HOTSPOT.y, 'fixed');
-    handCursor.style('transform', pinching ? 'scale(0.85)' : 'scale(1)');
-  } else {
-    handCursor.hide();
-  }
 }
 
 
@@ -290,58 +256,6 @@ function emptySpot(x, z) {
   fill(COLORS.ground);
   box(TILE - 2, 8, TILE - 2);
   pop();
-}
-
-
-// ================= hand tracking =================
-
-async function startHandTracking() {
-  if (typeof ml5 === 'undefined') return;   // ml5 isn't loaded: mouse only
-  try {
-    video = createCapture(VIDEO, { flipped: true });
-    video.size(640, 480);
-    video.hide();
-    handPose = await ml5.handPose({ flipped: true });
-    handPose.detectStart(video, results => { hands = results; });
-  } catch (err) {
-    console.warn('Hand tracking is off:', err);
-  }
-}
-
-
-// moves the pointer with the hand and turns pinches into grab / drop.
-// returns true while a hand is on camera
-function updateHand() {
-  if (hands.length === 0) {
-    handLostFrames++;
-    // hand gone for about a quarter second: let go, and the tile goes back
-    if (handLostFrames > 15) {
-      if (held && held.by === 'hand') dropTile(true);
-      pinching = false;
-    }
-    return false;
-  }
-  handLostFrames = 0;
-
-  const finger = hands[0].index_finger_tip;
-  const thumb  = hands[0].thumb_tip;
-
-  // the point between finger and thumb, from video pixels to screen pixels
-  const hx = (finger.x + thumb.x) / 2 * width / video.width;
-  const hy = (finger.y + thumb.y) / 2 * height / video.height;
-  pointer.x = lerp(pointer.x, hx, 0.4);     // smooth out the shake
-  pointer.y = lerp(pointer.y, hy, 0.4);
-
-  // two thresholds, so a shaky pinch doesn't grab and drop over and over
-  const gap = dist(finger.x, finger.y, thumb.x, thumb.y);
-  if (!pinching && gap < PINCH_GRAB) {
-    pinching = true;
-    grabTile('hand');
-  } else if (pinching && gap > PINCH_RELEASE) {
-    pinching = false;
-    dropTile();
-  }
-  return true;
 }
 
 

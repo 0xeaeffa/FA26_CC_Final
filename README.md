@@ -13,21 +13,22 @@ faaah.mp3
 
 ## Assets
 ### tiles
-1. 1 way tile
-    |- 
+1. 1 way tile 
+    |- done
 2. cross tile
-    |-
+    |- done
 3. block tile
-    |- 
+    |- done
 4. corner tile
-    |- 
+    |- done
 5. T tile
-    |-
+    |- done
 6. apple tile (end)
+    |- done
 
 ### players
 1. worm
-    - player arranges the tile to form path for worm
+    - player arranges the tile to form path for worm (done)
     - mouse control
 2. birb
     - webcam -> handtracking
@@ -48,7 +49,7 @@ faaah.mp3
 2. lighting maybe (in the tune of call me maybe)
 
 ### tiles
-1. tile aesthetic/variation
+1. tile aesthetic/variation 
 2. tile states
 3. tile mapping
 4. tile-player interaction (boudning box)
@@ -66,3 +67,9 @@ faaah.mp3
 2. bird shadow (png sequence)
 3. apple rotation render (png sequence)
 4. worm - head, body, tail (procedural construction)
+
+
+
+
+### assets
+12/11/26 - finished creating tile types, tile mapping, tile swap controls
