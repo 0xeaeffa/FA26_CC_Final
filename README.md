@@ -14,17 +14,17 @@ faaah.mp3
 ## Assets
 ### tiles
 1. 1 way tile 
-    |- done
+    |- 
 2. cross tile
-    |- done
+    |- 
 3. block tile
-    |- done
+    |- 
 4. corner tile
-    |- done
+    |- 
 5. T tile
-    |- done
+    |- 
 6. apple tile (end)
-    |- done
+    |- 
 
 ### players
 1. worm
