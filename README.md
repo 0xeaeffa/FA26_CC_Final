@@ -4,7 +4,7 @@ faaah.mp3
 
 
 ## Ideas
-1. something in 3d space (find libraries for that)
+1. something in 3d space 
     - 3d city (tiles)
 2. something in cell automata
     - the city is procedurally generated (tile generation)
