@@ -71,5 +71,6 @@ faaah.mp3
 
 
 
-### assets
+### update log
 12/11/26 - finished creating tile types, tile mapping, tile swap controls
+         - placeholder apple
