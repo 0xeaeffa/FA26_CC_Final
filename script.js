@@ -34,6 +34,7 @@ function endGame(message = '') {
   }
   installedGlobals.forEach((name) => delete window[name]);
   installedGlobals = [];
+  stopMusic();
   Net.leave();
   Net.clearHandlers();
 

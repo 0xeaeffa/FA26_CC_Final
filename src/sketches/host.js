@@ -20,6 +20,8 @@ const HostSketch = (() => {
     createCanvas(windowWidth, windowHeight, WEBGL);
     setupCamera();
     makeGrid();
+
+    loadSounds();   // in src/game/audio.js; not awaited, so the map shows while the sounds load
   }
 
 
@@ -93,6 +95,7 @@ const HostSketch = (() => {
   // ================= dragging tiles with the mouse =================
 
   function mousePressed() {
+    startMusic();
     pointer.x = mouseX;
     pointer.y = mouseY;
     grabTile();
@@ -107,7 +110,10 @@ const HostSketch = (() => {
   // pick up the tile under the pointer (the apple stays put)
   function grabTile() {
     const spot = tileAt(pointer.x, pointer.y);
-    if (spot && !isApple(spot)) held = { row: spot.row, col: spot.col };
+    if (spot && !isApple(spot)) {
+      held = { row: spot.row, col: spot.col };
+      playTileSound();
+    }
   }
 
 
@@ -122,6 +128,7 @@ const HostSketch = (() => {
       grid[spot.row][spot.col] = carried;
     }
     held = null;
+    playTileSound();   // the tile lands, whether swapped or sent back
   }
 
 
