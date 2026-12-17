@@ -5,8 +5,13 @@ const QUALITY_EVENT = new Set([
   'pick_char',
   'ready',
   'start',
+  
   'tile_move',
+  'sync',
+  'grab',
+  'worm_turn',
   'hit',
+
   'gameover',
   'rematch',
   'change_chars',
