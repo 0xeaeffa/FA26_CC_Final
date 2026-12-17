@@ -95,6 +95,14 @@ canvas {
   pointer-events: none;
   user-select: none;
 }
+/* the QR code in the lobby's bottom-right corner */
+#lobby-qr {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  width: min(100px, calc(100vw / 6));
+  height: auto;
+}
 #lobby[hidden] {
   display: none;
 }
