@@ -113,8 +113,8 @@ function HostSketch() {
   // ================= dragging tiles with the mouse =================
 
   function mousePressed() {
+    if (over) return;   // game over: no tile moves, and the music stays off
     startMusic();
-    if (over) return;   // no more tile moves once the game is over
     pointer.x = mouseX;
     pointer.y = mouseY;
     grabTile();
