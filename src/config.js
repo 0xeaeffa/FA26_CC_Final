@@ -34,7 +34,7 @@ const COLORS = {
   ground:     '#8a8f7a',
   road:       '#3b3b40',
   line:       '#f2c94c',
-  building:   ['#e0e0e0', '#b3b3b3', '#8a8a8a'],
+  building:   ['#e0e0e0', '#f0f0f0', '#d9d9d9'],
   apple:      '#d62828',
   stem:       '#5a3a1e',
   leaf:       '#4caf50',

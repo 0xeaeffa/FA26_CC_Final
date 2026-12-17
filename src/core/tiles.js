@@ -22,6 +22,10 @@ class Tile {
     blocking: 10,
   };
 
+  // wireframe edges on the buildings: a color, or null for none
+  static WIREFRAME = '#222';
+  static WIREFRAME_WEIGHT = 1;
+
   // type = one of the OPENINGS keys
   // rot  = quarter turns clockwise (0, 1, 2 or 3)
   // seed = this tile's own building heights and colors (they move with the tile)
@@ -119,6 +123,10 @@ class Tile {
     // so buildings don't flicker when draw() repeats every frame
     randomSeed(seed);
     fill(random(COLORS.building));
+    if (Tile.WIREFRAME) {               // outline the building's edges
+      stroke(Tile.WIREFRAME);
+      strokeWeight(Tile.WIREFRAME_WEIGHT);
+    }
     box(CELL - 8, h, CELL - 8);
   }
 }

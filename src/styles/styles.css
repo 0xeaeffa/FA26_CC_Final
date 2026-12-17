@@ -97,7 +97,8 @@ canvas {
   align-items: center;
   justify-content: center;
   gap: 12px;
-  background: rgba(0, 0, 0, 0.45);
+  background: rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(3px);
 }
 #endscreen[hidden] {
   display: none;

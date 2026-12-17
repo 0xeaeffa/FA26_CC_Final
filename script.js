@@ -110,10 +110,10 @@ function showEndScreen(winner) {
   if (winner === 'worm') playAppleBite();
   else playBirdSound();
   if (iWon) playVictorySound();   // only the winner hears it
-  endTitle.textContent = iWon ? 'You win!' : 'You lose';
+  endTitle.textContent = iWon ? 'THE. BIG. APPLE.' : 'Rats!';
   endReason.textContent = winner === 'worm'
-    ? 'The worm reached the apple.'
-    : 'The bird caught the worm.';
+    ? 'worm eat apple.'
+    : 'bird eat worm.';
 
   rematch = { me: false, them: false };
   rematchButton.disabled = false;
