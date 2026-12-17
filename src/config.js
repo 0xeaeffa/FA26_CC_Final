@@ -6,6 +6,7 @@ const TILE = 100;        // size of one tile
 const CELL = TILE / 3;   // every tile is a 3x3 grid of cells
 const SIZE = 11;          // the map is SIZE x SIZE tiles (use an odd number)
 const MID  = Math.floor(SIZE / 2);   // middle row/col (5 when SIZE is 11), where the apple goes
+const VIEW = SIZE * TILE * 1.1;      // side of the square the camera shows: the grid plus a 10% margin
 
 const COLORS = {
   background: '#315329',

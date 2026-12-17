@@ -47,8 +47,8 @@ const HostSketch = (() => {
 
   function setupCamera() {
     // from above the grid is a plain square, so fit it to the shorter
-    // side of the screen (1.1 leaves a small margin)
-    const zoom = (SIZE * TILE * 1.1) / min(width, height);
+    // side of the screen (VIEW includes a small margin)
+    const zoom = VIEW / min(width, height);
     ortho(-width / 2 * zoom, width / 2 * zoom, -height / 2 * zoom, height / 2 * zoom, -5000, 5000);
 
     // from above, tilted a little to look north: the camera sits 200 south (+z).
