@@ -26,9 +26,18 @@ const HostSketch = (() => {
   const WORM_SYNC_FRAMES = 30;        // re-send the worm every 30 frames, in case of drift
   let sentWorm = null;                // { dir, moving } last sent to the guest
 
+  // the guest's bird: the guest steers it and sends where it is
+  const BIRD_EASE = 0.35;             // 'bird' comes every few frames: glide toward it quickly
+  let bird = null;
+  let guestReady = false;             // the guest's sketch has started and asked for the game
+
 
   async function setup() {
-    Net.on('ready', shareEverything);   // the guest's sketch has started: send it the game
+    Net.on('ready', () => {             // the guest's sketch has started: send it the game
+      guestReady = true;
+      shareEverything();
+    });
+    Net.on('bird', (m) => bird && bird.aim(m));
 
     frameRate(30);
     createCanvas(windowWidth, windowHeight, WEBGL);
@@ -37,8 +46,11 @@ const HostSketch = (() => {
 
     loadSounds();   // in src/game/audio.js; not awaited, so the map shows while the sounds load
 
-    await Worm.loadSprites();
-    makeWorm();
+    await Promise.all([Worm.loadSprites(), Bird.loadImage()]);
+    makeWorm();   // also places the bird
+
+    // the guest may have asked for the game while this was loading
+    if (guestReady) shareEverything();
   }
 
 
@@ -54,9 +66,11 @@ const HostSketch = (() => {
 
     if (!held) steerWorm();   // the worm waits while a tile is being carried
     shareWorm();
+    if (bird) bird.update();
 
     View.drawGrid(grid, held);
-    View.drawWorm(worm);
+    View.drawFlat(worm);
+    View.drawFlat(bird);
     drawDragging();
   }
 
@@ -207,7 +221,8 @@ const HostSketch = (() => {
   //   - no road at all: stop BUMP_FRAMES and turn around on the spot
 
   // start on a random road tile along the outer edge of the grid
-  // (first or last row, first or last column; blocking tiles have no road)
+  // (first or last row, first or last column; blocking tiles have no road).
+  // The bird starts on the opposite tile: row 0 / col 0 <-> row SIZE-1 / col SIZE-1
   function makeWorm() {
     const edge = [];
     for (let row = 0; row < SIZE; row++) {
@@ -222,6 +237,9 @@ const HostSketch = (() => {
     const dir = SIDES.find((d, side) => grid[row][col].opensTo(side));
     const c = centerOf(row, col);
     worm = View.makeWorm(c.x, c.y, dir);
+
+    const opposite = centerOf(SIZE - 1 - row, SIZE - 1 - col);
+    bird = View.makeBird(opposite.x, opposite.y, BIRD_EASE);
 
     target = centerTarget(row, col);   // already there: chooses a road on the first frame
   }
@@ -349,6 +367,7 @@ const HostSketch = (() => {
       grid,                                // Tiles turn into { type, rot, seed }
       held,
       worm: worm ? wormState() : null,     // null while the sprites still load
+      bird: bird ? { x: bird.x, y: bird.y } : null,   // where the guest's bird starts
     });
     sentWorm = null;                       // make sure the next worm update goes out
   }

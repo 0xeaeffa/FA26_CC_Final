@@ -11,8 +11,9 @@ const VIEW = SIZE * TILE * 1.1;      // side of the square the camera shows: the
 const WORM_SIZE  = TILE * 0.4;
 const WORM_SPEED = TILE * 0.8;
 
-const BIRD_SIZE   = TILE * 0.6;
-const BIRD_FOLLOW = 0.04;    
+const BIRD_SIZE   = TILE * 1.6;
+const BIRD_FOLLOW = 0.0066;
+const BIRD_KEEPOUT = TILE * 2;
 
 
 const COLORS = {

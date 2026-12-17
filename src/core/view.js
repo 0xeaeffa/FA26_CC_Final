@@ -8,6 +8,7 @@ const View = {
 
   LIFT: 120,        // how high a carried tile floats
   WORM_LIFT: 12,    // how high above the ground the worm's sprites float
+  BIRD_LIFT: 150,   // how high the bird flies (above the tallest buildings)
 
 
   setupCamera() {
@@ -93,16 +94,31 @@ const View = {
   },
 
 
-  // sprites are flat pictures: no lights (they'd shade them), and no depth
-  // test, so the see-through parts of one segment don't cut holes in the
-  // next and the worm is never hidden behind a building
-  drawWorm(worm) {
-    if (!worm) return;
+  // a Bird set up for the 3D map, flying BIRD_LIFT above it.
+  // Bird coordinates are the map's floor too: bird x = world x, bird y = world z
+  makeBird(x, y, follow = BIRD_FOLLOW) {
+    // off limits: a circle around the middle of the grid (where the apple is)
+    const avoid = { x: 0, y: 0, r: BIRD_KEEPOUT };
+    const bird = new Bird(x, y, { size: BIRD_SIZE, follow, avoid });
+    const faceCamera = atan2(View.CAMERA_HEIGHT, View.CAMERA_SOUTH);
+    bird.place = (px, py) => {
+      translate(px, -View.BIRD_LIFT, py);
+      rotateX(faceCamera);
+    };
+    return bird;
+  },
+
+
+  // the worm and the bird are flat pictures: no lights (they'd shade them),
+  // and no depth test, so the see-through parts of one picture don't cut
+  // holes in the next and they are never hidden behind a building
+  drawFlat(thing) {
+    if (!thing) return;
     const gl = drawingContext;
     push();
     noLights();
     gl.disable(gl.DEPTH_TEST);
-    worm.draw();
+    thing.draw();
     gl.enable(gl.DEPTH_TEST);
     pop();
   },

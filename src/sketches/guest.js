@@ -1,4 +1,6 @@
 // The guest player's sketch: shows the host's game, but can't move any tiles.
+// The guest flies the bird with their index finger (webcam + ml5 handPose)
+// and sends its position to the host.
 //
 // The host runs everything (the grid, dragging, the worm's decisions) and
 // sends it over Net (see "sharing with the guest" in host.js). This sketch
@@ -13,7 +15,14 @@ const GuestSketch = (() => {
   let air = null;       // where the carried tile is drawn, eased toward drag
   let worm = null;      // a copy of the host's worm
 
-  const DRAG_EASE = 0.35;   // 'drag' only comes every few frames: glide toward it
+  // the bird, steered by the guest's index finger on camera
+  let bird = null;
+  let video = null;     // the webcam
+  let hands = [];       // ml5 handPose results, updated by ml5 on its own
+  let finger = null;    // { x, y } map position the index fingertip points at, or null
+
+  const DRAG_EASE = 0.35;       // 'drag' only comes every few frames: glide toward it
+  const BIRD_SYNC_FRAMES = 3;   // send the bird to the host every 3 frames
 
 
   function _canvasSize() {
@@ -29,7 +38,9 @@ const GuestSketch = (() => {
 
     loadSounds();   // in src/game/audio.js; not awaited
 
-    await Worm.loadSprites();
+    await Promise.all([Worm.loadSprites(), Bird.loadImage()]);
+    startHandTracking();   // not awaited: the hand model loads while the game runs
+
     Net.send('ready');   // ask the host for the game (it answers with 'sync')
   }
 
@@ -44,9 +55,12 @@ const GuestSketch = (() => {
     // between the host's updates the worm keeps walking on its own;
     // like on the host, it waits while a tile is carried
     if (worm && !held) worm.update();
+    steerBird();
 
     View.drawGrid(grid, held);
-    View.drawWorm(worm);
+    View.drawFlat(worm);
+    View.drawFlat(bird);
+    drawFinger();
     drawCarried();
   }
 
@@ -73,6 +87,55 @@ const GuestSketch = (() => {
   }
 
 
+  // ================= the bird and hand tracking =================
+
+  async function startHandTracking() {
+    video = createCapture(VIDEO, { flipped: true });   // mirrored, so moving right goes right
+    video.hide();
+    const handPose = await ml5.handPose({ flipped: true });
+    handPose.detectStart(video, (results) => {
+      hands = results;
+    });
+  }
+
+
+  // the map position the index fingertip points at, or null when there is
+  // no hand or no fingertip. The whole camera picture covers the whole view
+  function readFinger() {
+    const hand = hands[0];   // just one hand
+    const tip = hand && (hand.index_finger_tip || hand.keypoints[8]);
+    const w = video && video.elt.videoWidth;
+    const h = video && video.elt.videoHeight;
+    if (!tip || !w || !h) return null;
+    return {
+      x: (tip.x / w - 0.5) * VIEW,
+      y: (tip.y / h - 0.5) * VIEW,
+    };
+  }
+
+
+  // glide toward the finger; with no finger the bird stays in place
+  function steerBird() {
+    if (!bird) return;
+    finger = readFinger();
+    bird.aim(finger);
+    bird.update();
+    if (frameCount % BIRD_SYNC_FRAMES === 0) Net.send('bird', { x: bird.x, y: bird.y });
+  }
+
+
+  // a small dot where the finger points, at the bird's height (guest only)
+  function drawFinger() {
+    if (!finger) return;
+    push();
+    translate(finger.x, -View.BIRD_LIFT, finger.y);
+    fill('#ff0000');
+    noStroke();
+    sphere(6);
+    pop();
+  }
+
+
   // ================= messages from the host =================
 
   function listen() {
@@ -80,6 +143,10 @@ const GuestSketch = (() => {
       grid = m.grid.map((row) => row.map(Tile.from));
       held = m.held;
       if (m.worm) copyWorm(m.worm);
+
+      // the host picks the bird's starting tile (opposite the worm's); after
+      // that the guest's own finger moves it, so a later 'sync' leaves it alone
+      if (m.bird && !bird) bird = View.makeBird(m.bird.x, m.bird.y);
     });
 
     Net.on('grab', (m) => {
