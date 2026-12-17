@@ -21,7 +21,7 @@ const HostSketch = (() => {
     setupCamera();
     makeGrid();
 
-    loadSounds();   // in src/audio.js; not awaited, so the map shows while the sounds load
+    loadSounds();   // in src/game/audio.js; not awaited, so the map shows while the sounds load
   }
 
 

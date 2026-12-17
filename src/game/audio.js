@@ -8,12 +8,12 @@ const MUSIC_VOLUME = 0.1;
 
 // one of these plays at random when a tile is picked up or put down
 const TILE_SOUND_FILES = [
-  'sounds/tilesound_1.mp3',
-  'sounds/tilesound_2.mp3',
-  'sounds/tilesound_3.mp3',
-  'sounds/tilesound_4.mp3',
-  'sounds/tilesound_5.mp3',
-  'sounds/tilesound_6.mp3',
+  'assets/audio/tilesound_1.mp3',
+  'assets/audio/tilesound_2.mp3',
+  'assets/audio/tilesound_3.mp3',
+  'assets/audio/tilesound_4.mp3',
+  'assets/audio/tilesound_5.mp3',
+  'assets/audio/tilesound_6.mp3',
 ];
 const TILE_SOUND_VOLUME = 0.4;
 let tileSounds = [];
@@ -38,7 +38,7 @@ function loadSounds() {
     });
   }
 
-  loadSound('sounds/background.m4a').then((sound) => {
+  loadSound('assets/audio/background.m4a').then((sound) => {
     music = sound;
     setVolume(music, MUSIC_VOLUME);
     music.loop();
