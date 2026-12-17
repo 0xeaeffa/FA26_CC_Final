@@ -10,29 +10,29 @@ const HostSketch = (() => {
   let grid = [];
 
   // dragging tiles
-  const LIFT = 120;                   // how high a carried tile floats
   let held = null;                    // { row, col } of the tile being carried, or null
   let pointer = { x: 0, y: 0 };       // mouse position, in screen pixels
   let floorMap = {};                  // used to turn screen pixels into positions on the map
 
-  // the camera, from above and a little south (see setupCamera)
-  const CAMERA_HEIGHT = 1000;
-  const CAMERA_SOUTH = 200;
-
   // the worm walks the roads on its own (see "the worm" below)
-  const WORM_SIZE = TILE * 0.4;       // each segment's width and height
-  const WORM_SPEED = TILE * 0.8;      // world units per second
-  const WORM_LIFT = 12;               // how high above the ground the sprites float
   const BUMP_FRAMES = 15;             // how long it stands still at an edge or dead end
   const SIDES = ['up', 'right', 'down', 'left'];   // index = Tile side: 0 N, 1 E, 2 S, 3 W
   let worm = null;
   let target = null;                  // where the head is walking to: { x, y, row, col, kind }
   let waitFrames = 0;                 // > 0 while the worm stands still before turning around
 
+  // keeping the guest's screen in step (see "sharing with the guest" below)
+  const DRAG_SYNC_FRAMES = 3;         // send the carried tile's position every 3 frames
+  const WORM_SYNC_FRAMES = 30;        // re-send the worm every 30 frames, in case of drift
+  let sentWorm = null;                // { dir, moving } last sent to the guest
+
 
   async function setup() {
+    Net.on('ready', shareEverything);   // the guest's sketch has started: send it the game
+
+    frameRate(30);
     createCanvas(windowWidth, windowHeight, WEBGL);
-    setupCamera();
+    View.setupCamera();
     makeGrid();
 
     loadSounds();   // in src/game/audio.js; not awaited, so the map shows while the sounds load
@@ -49,34 +49,21 @@ const HostSketch = (() => {
     pointer.x = mouseX;
     pointer.y = mouseY;
 
-    ambientLight(140);
-    directionalLight(255, 255, 255, -0.4, 1, -0.6);
+    View.lights();
     noStroke();
 
     if (!held) steerWorm();   // the worm waits while a tile is being carried
+    shareWorm();
 
-    drawGrid();
-    drawWorm();
+    View.drawGrid(grid, held);
+    View.drawWorm(worm);
     drawDragging();
   }
 
 
   function windowResized() {
     resizeCanvas(windowWidth, windowHeight);
-    setupCamera();
-  }
-
-
-  function setupCamera() {
-    // from above the grid is a plain square, so fit it to the shorter
-    // side of the screen (VIEW includes a small margin)
-    const zoom = VIEW / min(width, height);
-    ortho(-width / 2 * zoom, width / 2 * zoom, -height / 2 * zoom, height / 2 * zoom, -5000, 5000);
-
-    // from above, tilted a little to look north: the camera sits 200 south (+z).
-    // p5's "up" vector points to the BOTTOM of the screen, so up = (0, 0, 1)
-    // puts south at the bottom and north (row 0) at the top
-    camera(0, -CAMERA_HEIGHT, CAMERA_SOUTH, 0, 0, 0, 0, 0, 1);
+    View.setupCamera();
   }
 
 
@@ -92,18 +79,6 @@ const HostSketch = (() => {
       }
     }
     grid[MID][MID] = new Tile('apple');
-  }
-
-
-  function drawGrid() {
-    for (let row = 0; row < SIZE; row++) {
-      for (let col = 0; col < SIZE; col++) {
-        const x = (col - MID) * TILE;   // centers the grid on (0, 0)
-        const z = (row - MID) * TILE;
-        if (held && held.row === row && held.col === col) emptySpot(x, z);   // its tile is in the air
-        else grid[row][col].draw(x, z);
-      }
-    }
   }
 
 
@@ -133,6 +108,7 @@ const HostSketch = (() => {
     if (spot && !isApple(spot)) {
       held = { row: spot.row, col: spot.col };
       playTileSound();
+      Net.send('grab', { row: held.row, col: held.col });
     }
   }
 
@@ -142,11 +118,13 @@ const HostSketch = (() => {
   function dropTile() {
     if (!held) return;
     const spot = tileAt(pointer.x, pointer.y);
-    if (spot && !isApple(spot)) {
+    const swap = spot && !isApple(spot);
+    if (swap) {
       const carried = grid[held.row][held.col];
       grid[held.row][held.col] = grid[spot.row][spot.col];
       grid[spot.row][spot.col] = carried;
     }
+    Net.send('tile_move', { from: held, to: swap ? spot : null });   // to: null = sent back
     held = null;
     playTileSound();   // the tile lands, whether swapped or sent back
   }
@@ -156,7 +134,7 @@ const HostSketch = (() => {
   // directions look on screen, once on the ground and once at LIFT height
   function updateFloorMap() {
     floorMap.ground = floorAxes(0);
-    floorMap.lifted = floorAxes(-LIFT);
+    floorMap.lifted = floorAxes(-View.LIFT);
   }
 
 
@@ -198,40 +176,18 @@ const HostSketch = (() => {
     // outline the tile under the pointer (yellow while carrying)
     const spot = tileAt(pointer.x, pointer.y);
     if (spot && !(held === null && isApple(spot))) {
-      push();
-      translate((spot.col - MID) * TILE, -6, (spot.row - MID) * TILE);
-      noFill();
-      stroke(held ? '#ffd23f' : '#ffffff');
-      strokeWeight(3);
-      box(TILE, 12, TILE);
-      pop();
+      View.drawOutline(spot, held ? '#ffd23f' : '#ffffff');
     }
 
-    const air = screenToFloor(pointer.x, pointer.y, 'lifted');
-
-    // the carried tile floats under the pointer, a bit bigger and with a
-    // yellow border so it stands out from the map below
+    // the carried tile floats under the pointer
     if (held) {
-      push();
-      translate(air.x, -LIFT, air.z);
-      scale(1.15);
-      grid[held.row][held.col].draw(0, 0);
-      noFill();
-      stroke('#ffd23f');
-      strokeWeight(4);
-      box(TILE, 10, TILE);
-      pop();
+      const air = screenToFloor(pointer.x, pointer.y, 'lifted');
+      View.drawCarried(grid[held.row][held.col], air.x, air.z);
+
+      if (frameCount % DRAG_SYNC_FRAMES === 0) {
+        Net.send('drag', { x: air.x, z: air.z, spot });   // spot: the tile it would land on, or null
+      }
     }
-  }
-
-
-  // the empty ground left behind while a tile is carried
-  function emptySpot(x, z) {
-    push();
-    translate(x, 0, z);
-    fill(COLORS.ground);
-    box(TILE - 2, 8, TILE - 2);
-    pop();
   }
 
 
@@ -265,14 +221,7 @@ const HostSketch = (() => {
 
     const dir = SIDES.find((d, side) => grid[row][col].opensTo(side));
     const c = centerOf(row, col);
-    worm = new Worm(c.x, c.y, { size: WORM_SIZE, speed: WORM_SPEED, dir });
-
-    // stand the sprites up on the map, facing the camera
-    const faceCamera = atan2(CAMERA_HEIGHT, CAMERA_SOUTH);
-    worm.place = (x, y) => {
-      translate(x, -WORM_LIFT, y);
-      rotateX(faceCamera);
-    };
+    worm = View.makeWorm(c.x, c.y, dir);
 
     target = centerTarget(row, col);   // already there: chooses a road on the first frame
   }
@@ -386,18 +335,42 @@ const HostSketch = (() => {
   }
 
 
-  // sprites are flat pictures: no lights (they'd shade them), and no depth
-  // test, so the see-through parts of one segment don't cut holes in the
-  // next and the worm is never hidden behind a building
-  function drawWorm() {
+  // ================= sharing with the guest =================
+  // The host runs the game; the guest only shows it (see guest.js).
+  //   'sync'       everything, when the guest's sketch is ready
+  //   'grab'       a tile was picked up
+  //   'drag'       where the carried tile floats (every DRAG_SYNC_FRAMES)
+  //   'tile_move'  the tile was dropped: swapped (to) or sent back (to: null)
+  //   'worm_turn'  the worm turned, stopped or started again
+  //   'worm_pos'   the worm, re-sent now and then so the guest never drifts
+
+  function shareEverything() {
+    Net.send('sync', {
+      grid,                                // Tiles turn into { type, rot, seed }
+      held,
+      worm: worm ? wormState() : null,     // null while the sprites still load
+    });
+    sentWorm = null;                       // make sure the next worm update goes out
+  }
+
+
+  // the worm's path is a few points (head + corners), so just send all of it
+  function wormState() {
+    return { path: worm.path, dir: worm.dir, moving: worm.moving };
+  }
+
+
+  // send the worm when it changes direction or starts/stops, and every
+  // WORM_SYNC_FRAMES anyway; in between the guest walks it on its own
+  function shareWorm() {
     if (!worm) return;
-    const gl = drawingContext;
-    push();
-    noLights();
-    gl.disable(gl.DEPTH_TEST);
-    worm.draw();
-    gl.enable(gl.DEPTH_TEST);
-    pop();
+    const changed = !sentWorm || worm.dir !== sentWorm.dir || worm.moving !== sentWorm.moving;
+    if (changed) {
+      Net.send('worm_turn', wormState());
+      sentWorm = { dir: worm.dir, moving: worm.moving };
+    } else if (frameCount % WORM_SYNC_FRAMES === 0) {
+      Net.send('worm_pos', wormState());
+    }
   }
 
 
