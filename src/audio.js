@@ -3,6 +3,7 @@
 
 // background music (browsers only allow sound after the user clicks once)
 let music;
+let musicWanted = false;   // true from the first click until stopMusic(): decides whether music may play
 const MUSIC_VOLUME = 0.1;
 
 // one of these plays at random when a tile is picked up or put down
@@ -17,11 +18,16 @@ const TILE_SOUND_FILES = [
 const TILE_SOUND_VOLUME = 0.4;
 let tileSounds = [];
 
+let soundsRequested = false;   // loadSounds() already ran, so a second call does nothing
+
 
 // load every sound with p5.sound. Sounds are decoded into memory,
 // so they play right away when clicked
 // each file loads on its own, so one that fails can't hold up the others
 function loadSounds() {
+  if (soundsRequested) return;   // already loaded (or loading) from an earlier game
+  soundsRequested = true;
+
   for (const file of TILE_SOUND_FILES) {
     loadSound(file).then((sound) => {
       setVolume(sound, TILE_SOUND_VOLUME);
@@ -38,7 +44,7 @@ function loadSounds() {
     music.loop();
     console.log('loaded background music');
     // if the user already clicked while it was loading, start it now
-    if (getAudioContext().state === 'running') startMusic();
+    if (musicWanted) startMusic();
   });
 }
 
@@ -63,8 +69,16 @@ function setVolume(sound, volume) {
 
 // start the background music on the first click, then keep it looping
 function startMusic() {
+  musicWanted = true;
   userStartAudio();   // browsers keep sound off until the first click
   if (music && !music.isPlaying()) music.play();
+}
+
+
+// stop the music (when a game ends); the next click starts it again
+function stopMusic() {
+  musicWanted = false;
+  if (music && music.isPlaying()) music.stop();
 }
 
 
