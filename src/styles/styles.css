@@ -1,9 +1,30 @@
+h1 {
+  font-family:
+    Instrument Serif,
+    serif;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  font-size: 5rem;
+}
+#title-subtext {
+  font-size: 1rem;
+  letter-spacing: 0;
+}
 body {
   margin: 0;
   overflow: hidden;
-  background: #315329;
-  color: #f0f0f0;
+  background: #fafafa;
+  color: #222;
   font-family: sans-serif;
+}
+p {
+  font-family:
+    DM Mono,
+    monospace;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  font-size: 0.78rem;
+  line-height: 1.5rem;
 }
 
 * {
@@ -19,6 +40,30 @@ a {
 }
 a:hover {
   color: #e74c3c;
+}
+
+/* buttons and text boxes share one look */
+button,
+input {
+  padding: 0.4rem 0.8rem;
+  font-family:
+    DM Mono,
+    monospace;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  font-size: 0.78rem;
+  color: #222;
+  background: #fafafa;
+  border: 2px solid #222;
+  box-shadow: 0px 0px 0px #444;
+  transition: all 0.3s;
+}
+button:hover,
+input:hover,
+input:focus {
+  margin-top: -4;
+  box-shadow: 0px 4px 0px #444;
+  outline: none;
 }
 
 /* center the canvas when it is smaller than the window (guest) */
