@@ -18,7 +18,6 @@ const Net = {
   role: null, // role: 'host' | 'guest'
   handlers: {},
 
-  // ---------- public API (same shape as before) ----------
   on(type, fn) {
     // (this.handlers[type] ||= []).push(fn); // this is the shorthand
     if (!this.handlers[type]) {
@@ -74,8 +73,6 @@ const Net = {
         this.client.subscribe([this.t('presence'), this.t('toGuest')], {
           qos: 1,
         });
-
-        // retained presence arrives right away if the room exists
         setTimeout(() => {
           if (!found) {
             this.emit({ type: 'join_error', reason: 'Room not found' });
@@ -88,7 +85,7 @@ const Net = {
     // guest-only: watch presence
     this.onPresence = (state) => {
       if (state === null) {
-        // empty payload = host gone
+        // empty payload == host gone
         if (found) this.emit({ type: 'disconnected' }); // what the fuck 
         return;
       }
