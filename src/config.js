@@ -18,12 +18,23 @@ const BIRD_KEEPOUT = TILE * 2;
 const CATCH_RADIUS = TILE * 0.4;     // the bird catches the worm when it is this close to any of its segments (on the map)
 
 
+// const COLORS = {
+//   background: '#315329',
+//   ground:     '#8a8f7a',
+//   road:       '#3b3b40',
+//   line:       '#f2c94c',
+//   building:   ['#d9c7a7', '#c98f6b', '#a7b8c9'],   // one is picked per building
+//   apple:      '#d62828',
+//   stem:       '#5a3a1e',
+//   leaf:       '#4caf50',
+// };
+
 const COLORS = {
-  background: '#315329',
+  background: '#fafafa',
   ground:     '#8a8f7a',
   road:       '#3b3b40',
   line:       '#f2c94c',
-  building:   ['#d9c7a7', '#c98f6b', '#a7b8c9'],   // one is picked per building
+  building:   ['#e0e0e0', '#b3b3b3', '#8a8a8a'],
   apple:      '#d62828',
   stem:       '#5a3a1e',
   leaf:       '#4caf50',

@@ -48,6 +48,7 @@ function GuestSketch() {
 
     loadSounds();   // in src/game/audio.js; not awaited
 
+    Apple.load();   // not awaited: the apple shows up once its frames are in
     await Promise.all([Worm.loadSprites(), Bird.loadImage()]);
     startHandTracking();   // not awaited: the hand model loads while the game runs
   }

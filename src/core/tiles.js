@@ -86,14 +86,8 @@ class Tile {
     }
     pop();
 
-    if (this.isApple()) {
-      // floating, spinning apple in the middle
-      push();
-      translate(x, -30 + sin(frameCount * 0.05) * 5, z);
-      rotateY(frameCount * 0.02);
-      Tile.drawApple();
-      pop();
-    }
+    // the animated apple floating in the middle (see apple.js)
+    if (this.isApple()) Apple.draw(x, z);
   }
 
   isRoad(i, j) {
@@ -126,17 +120,5 @@ class Tile {
     randomSeed(seed);
     fill(random(COLORS.building));
     box(CELL - 8, h, CELL - 8);
-  }
-
-  static drawApple() {
-    fill(COLORS.apple);
-    sphere(12);
-    fill(COLORS.stem);                  // stem
-    translate(0, -14, 0);
-    cylinder(1.5, 8);
-    fill(COLORS.leaf);                  // leaf
-    translate(5, 0, 0);
-    rotateZ(0.6);
-    ellipsoid(5, 2, 3);
   }
 }
