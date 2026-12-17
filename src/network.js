@@ -70,7 +70,7 @@ const Net = {
         },
       },
       () => {
-        this.client.subscribe([this.t('presence'), this.t('toGuest')], {
+        this.client.subscribe([this._t('presence'), this._t('toGuest')], {
           qos: 1,
         });
         setTimeout(() => {
