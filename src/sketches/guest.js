@@ -90,8 +90,9 @@ function GuestSketch() {
 
 
   // the guest can't move tiles; a click only starts the music
+  // (not once the game is over: the music stays off on the end screen)
   function mousePressed() {
-    startMusic();
+    if (endscreen.hidden) startMusic();
   }
 
 

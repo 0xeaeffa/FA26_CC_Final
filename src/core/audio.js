@@ -18,6 +18,21 @@ const TILE_SOUND_FILES = [
 const TILE_SOUND_VOLUME = 0.4;
 let tileSounds = [];
 
+// plays (first 5 seconds only) when the worm reaches the apple
+let appleBite;
+const APPLE_BITE_SECONDS = 5;
+const APPLE_BITE_VOLUME = 0.6;
+
+// plays when the bird catches the worm
+let birdSound;
+const BIRD_SOUND_VOLUME = 0.6;
+
+// plays when either player wins
+let victorySound;
+const VICTORY_SOUND_VOLUME = 0.1;
+
+let playingEffects = [];   // effect sounds playing right now, so stopEffects() can cut them off
+
 let soundsRequested = false;   // loadSounds() already ran, so a second call does nothing
 
 
@@ -38,6 +53,11 @@ function loadSounds() {
     });
   }
 
+  // end-of-game sounds (file names must not contain spaces: p5.sound can't load those)
+  loadEffect('assets/audio/apple_bite1.m4a', APPLE_BITE_VOLUME, (s) => appleBite = s);
+  loadEffect('assets/audio/bird-sound.mp3', BIRD_SOUND_VOLUME, (s) => birdSound = s);
+  loadEffect('assets/audio/victory-sound-nyc.mp3', VICTORY_SOUND_VOLUME, (s) => victorySound = s);
+
   loadSound('assets/audio/background.m4a').then((sound) => {
     music = sound;
     setVolume(music, MUSIC_VOLUME);
@@ -46,6 +66,18 @@ function loadSounds() {
     // if the user already clicked while it was loading, start it now
     if (musicWanted) startMusic();
   });
+}
+
+
+// load one sound effect, set its volume, and hand it to `store` once it's ready
+function loadEffect(file, volume, store) {
+  loadSound(file).then((sound) => {
+    setVolume(sound, volume);
+    sound.file = file;
+    sound.startAt = findSoundStart(sound.node.buffer.get());   // skip silence at the start
+    store(sound);
+    console.log('loaded', file);
+  }).catch((err) => console.error('could not load', file, err));
 }
 
 
@@ -98,3 +130,36 @@ function playTileSound() {
   source.connect(sound.output);   // goes through the sound's volume
   source.start(0, sound.startAt);   // skip the silence at the start of the file
 }
+
+
+
+// play a loaded sound effect once, from where the sound begins.
+// seconds: how long to play (leave out to play to the end)
+function playEffect(sound, seconds) {
+  if (!sound) return;   // still loading (or failed: see the console)
+  console.log('playing', sound.file);
+  // same direct playback as playTileSound (no 0.1 s p5.sound delay)
+  const ctx = getAudioContext();
+  const source = ctx.createBufferSource();
+  source.buffer = sound.node.buffer.get();
+  source.connect(sound.output);   // goes through the sound's volume
+  source.start(0, sound.startAt, seconds);
+  playingEffects.push(source);
+  source.onended = () => playingEffects = playingEffects.filter((s) => s !== source);
+}
+
+
+// stop every effect sound that is still playing (when a round ends or restarts)
+function stopEffects() {
+  playingEffects.forEach((source) => source.stop());
+  playingEffects = [];
+}
+
+// the worm reached the apple: the first 5 seconds of the bite
+function playAppleBite() { playEffect(appleBite, APPLE_BITE_SECONDS); }
+
+// the bird caught the worm
+function playBirdSound() { playEffect(birdSound); }
+
+// either player won
+function playVictorySound() { playEffect(victorySound); }

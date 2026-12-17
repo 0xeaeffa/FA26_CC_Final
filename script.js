@@ -57,6 +57,7 @@ function stopSketch() {
   }
   installedGlobals.forEach((name) => delete window[name]);
   installedGlobals = [];
+  stopEffects();   // end-of-game sounds don't carry over into the next round
 
   // the sketch's message handlers go with it; the ones below come back
   Net.clearHandlers();
@@ -105,6 +106,10 @@ document.getElementById('btn-join').onclick = () => {
 function showEndScreen(winner) {
   if (!game || !endscreen.hidden) return;
   const iWon = (winner === 'worm') === (myRole === 'host');
+  stopMusic();   // the round is over: no more background music
+  if (winner === 'worm') playAppleBite();
+  else playBirdSound();
+  if (iWon) playVictorySound();   // only the winner hears it
   endTitle.textContent = iWon ? 'You win!' : 'You lose';
   endReason.textContent = winner === 'worm'
     ? 'The worm reached the apple.'
