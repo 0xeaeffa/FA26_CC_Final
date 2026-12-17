@@ -1,2 +1,19 @@
 const MQTT_URL = 'wss://broker.hivemq.com:8884/mqtt';
 const TOPIC_BASE = 'FA26CCfinal-x7k2q9m4'; 
+
+
+const TILE = 100;        // size of one tile
+const CELL = TILE / 3;   // every tile is a 3x3 grid of cells
+const SIZE = 11;          // the map is SIZE x SIZE tiles (use an odd number)
+const MID  = Math.floor(SIZE / 2);   // middle row/col (5 when SIZE is 11), where the apple goes
+
+const COLORS = {
+  background: '#315329',
+  ground:     '#8a8f7a',
+  road:       '#3b3b40',
+  line:       '#f2c94c',
+  building:   ['#d9c7a7', '#c98f6b', '#a7b8c9'],   // one is picked per building
+  apple:      '#d62828',
+  stem:       '#5a3a1e',
+  leaf:       '#4caf50',
+};
