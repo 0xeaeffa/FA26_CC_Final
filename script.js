@@ -80,7 +80,11 @@ function setStatus(text) {
 }
 
 
-// ================= lobby buttons =================
+// ================= lobby =================
+
+// the apple animation behind the lobby, paused while the lobby is hidden
+Apple.playIn(document.getElementById('lobby-apple'), () => !lobby.hidden);
+
 
 document.getElementById('btn-host').onclick = () => {
   setStatus('Opening a room...');

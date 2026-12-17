@@ -83,6 +83,17 @@ canvas {
   justify-content: center;
   gap: 12px;
 }
+/* the apple animation, centered behind the lobby's title and buttons */
+#lobby-apple {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  /* width: min(70vmin, 640px); */
+  z-index: -1;
+  pointer-events: none;
+  user-select: none;
+}
 #lobby[hidden] {
   display: none;
 }

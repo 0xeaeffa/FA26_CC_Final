@@ -13,12 +13,42 @@ const Apple = {
   frames: [],            // filled by Apple.load()
 
 
+  // the file name of frame i (0 to FRAMES - 1)
+  file(i, folder = 'assets/apple/') {
+    return `${folder}apple_${String(i + 1).padStart(4, '0')}.png`;
+  },
+
+
+  // play the animation in an <img> on the page (the lobby's background).
+  // Plain JavaScript, no p5: p5 only runs during a game.
+  // It only flips frames while `isShowing()` says the picture is on screen
+  playIn(imgEl, isShowing = () => true) {
+    // load every frame up front, so it doesn't flicker on the first loop
+    const pictures = [];
+    for (let i = 0; i < Apple.FRAMES; i++) {
+      pictures.push(new Image());
+      pictures[i].src = Apple.file(i);
+    }
+
+    let shown = -1;
+    const tick = (now) => {
+      const i = Math.floor(now / 1000 * Apple.FPS) % Apple.FRAMES;
+      if (i !== shown && isShowing() && pictures[i].complete) {
+        imgEl.src = pictures[i].src;
+        shown = i;
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  },
+
+
   // load every frame once, before drawing:  await Apple.load();
   async load(folder = 'assets/apple/') {
     if (Apple.frames.length) return;
     const files = [];
-    for (let i = 1; i <= Apple.FRAMES; i++) {
-      files.push(loadImage(`${folder}apple_${String(i).padStart(4, '0')}.png`));
+    for (let i = 0; i < Apple.FRAMES; i++) {
+      files.push(loadImage(Apple.file(i, folder)));
     }
     Apple.frames = await Promise.all(files);
   },
