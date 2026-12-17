@@ -15,6 +15,8 @@ const BIRD_SIZE   = TILE * 1.6;
 const BIRD_FOLLOW = 0.0066;
 const BIRD_KEEPOUT = TILE * 2;
 
+const CATCH_RADIUS = TILE * 0.4;     // the bird catches the worm when it is this close to any of its segments (on the map)
+
 
 const COLORS = {
   background: '#315329',
