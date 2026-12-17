@@ -1,0 +1,31 @@
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #315329;
+  color: #f0f0f0;
+  font-family: sans-serif;
+}
+
+* {
+  cursor:
+    url('https://cdn.cursors-4u.net/previews/wii-1-open-palm-361cf70c-32.webp')
+      42 34,
+    auto !important;
+}
+
+a {
+  color: #3498db;
+  text-decoration: none;
+}
+a:hover {
+  color: #e74c3c;
+}
+
+#help {
+  position: fixed;
+  left: 16px;
+  bottom: 12px;
+  margin: 0;
+  font-size: 14px;
+  opacity: 0.85;
+}
