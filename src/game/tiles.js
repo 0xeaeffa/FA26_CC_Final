@@ -36,6 +36,11 @@ class Tile {
     return new Tile(Tile.pickType(), floor(random(4)), floor(random(100000)));
   }
 
+  // rebuild a tile from its JSON ({ type, rot, seed }), e.g. one the host sent
+  static from({ type, rot, seed }) {
+    return new Tile(type, rot, seed);
+  }
+
   // weighted random pick: roll a number from 0 to 100 and see which
   // type's slice of the 100 it lands in
   static pickType() {
