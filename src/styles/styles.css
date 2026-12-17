@@ -21,6 +21,13 @@ a:hover {
   color: #e74c3c;
 }
 
+/* center the canvas when it is smaller than the window (guest) */
+canvas {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+}
+
 #lobby {
   position: fixed;
   inset: 0;
