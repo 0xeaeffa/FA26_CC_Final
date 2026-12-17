@@ -10,18 +10,35 @@ const HostSketch = (() => {
   let grid = [];
 
   // dragging tiles
-  const LIFT = 120;                   // how high a carried tile floats
   let held = null;                    // { row, col } of the tile being carried, or null
   let pointer = { x: 0, y: 0 };       // mouse position, in screen pixels
   let floorMap = {};                  // used to turn screen pixels into positions on the map
 
+  // the worm walks the roads on its own (see "the worm" below)
+  const BUMP_FRAMES = 15;             // how long it stands still at an edge or dead end
+  const SIDES = ['up', 'right', 'down', 'left'];   // index = Tile side: 0 N, 1 E, 2 S, 3 W
+  let worm = null;
+  let target = null;                  // where the head is walking to: { x, y, row, col, kind }
+  let waitFrames = 0;                 // > 0 while the worm stands still before turning around
 
-  function setup() {
+  // keeping the guest's screen in step (see "sharing with the guest" below)
+  const DRAG_SYNC_FRAMES = 3;         // send the carried tile's position every 3 frames
+  const WORM_SYNC_FRAMES = 30;        // re-send the worm every 30 frames, in case of drift
+  let sentWorm = null;                // { dir, moving } last sent to the guest
+
+
+  async function setup() {
+    Net.on('ready', shareEverything);   // the guest's sketch has started: send it the game
+
+    frameRate(30);
     createCanvas(windowWidth, windowHeight, WEBGL);
-    setupCamera();
+    View.setupCamera();
     makeGrid();
 
     loadSounds();   // in src/game/audio.js; not awaited, so the map shows while the sounds load
+
+    await Worm.loadSprites();
+    makeWorm();
   }
 
 
@@ -32,31 +49,21 @@ const HostSketch = (() => {
     pointer.x = mouseX;
     pointer.y = mouseY;
 
-    ambientLight(140);
-    directionalLight(255, 255, 255, -0.4, 1, -0.6);
+    View.lights();
     noStroke();
 
-    drawGrid();
+    if (!held) steerWorm();   // the worm waits while a tile is being carried
+    shareWorm();
+
+    View.drawGrid(grid, held);
+    View.drawWorm(worm);
     drawDragging();
   }
 
 
   function windowResized() {
     resizeCanvas(windowWidth, windowHeight);
-    setupCamera();
-  }
-
-
-  function setupCamera() {
-    // from above the grid is a plain square, so fit it to the shorter
-    // side of the screen (VIEW includes a small margin)
-    const zoom = VIEW / min(width, height);
-    ortho(-width / 2 * zoom, width / 2 * zoom, -height / 2 * zoom, height / 2 * zoom, -5000, 5000);
-
-    // from above, tilted a little to look north: the camera sits 200 south (+z).
-    // p5's "up" vector points to the BOTTOM of the screen, so up = (0, 0, 1)
-    // puts south at the bottom and north (row 0) at the top
-    camera(0, -1000, 200, 0, 0, 0, 0, 0, 1);
+    View.setupCamera();
   }
 
 
@@ -72,18 +79,6 @@ const HostSketch = (() => {
       }
     }
     grid[MID][MID] = new Tile('apple');
-  }
-
-
-  function drawGrid() {
-    for (let row = 0; row < SIZE; row++) {
-      for (let col = 0; col < SIZE; col++) {
-        const x = (col - MID) * TILE;   // centers the grid on (0, 0)
-        const z = (row - MID) * TILE;
-        if (held && held.row === row && held.col === col) emptySpot(x, z);   // its tile is in the air
-        else grid[row][col].draw(x, z);
-      }
-    }
   }
 
 
@@ -113,6 +108,7 @@ const HostSketch = (() => {
     if (spot && !isApple(spot)) {
       held = { row: spot.row, col: spot.col };
       playTileSound();
+      Net.send('grab', { row: held.row, col: held.col });
     }
   }
 
@@ -122,11 +118,13 @@ const HostSketch = (() => {
   function dropTile() {
     if (!held) return;
     const spot = tileAt(pointer.x, pointer.y);
-    if (spot && !isApple(spot)) {
+    const swap = spot && !isApple(spot);
+    if (swap) {
       const carried = grid[held.row][held.col];
       grid[held.row][held.col] = grid[spot.row][spot.col];
       grid[spot.row][spot.col] = carried;
     }
+    Net.send('tile_move', { from: held, to: swap ? spot : null });   // to: null = sent back
     held = null;
     playTileSound();   // the tile lands, whether swapped or sent back
   }
@@ -136,7 +134,7 @@ const HostSketch = (() => {
   // directions look on screen, once on the ground and once at LIFT height
   function updateFloorMap() {
     floorMap.ground = floorAxes(0);
-    floorMap.lifted = floorAxes(-LIFT);
+    floorMap.lifted = floorAxes(-View.LIFT);
   }
 
 
@@ -178,40 +176,201 @@ const HostSketch = (() => {
     // outline the tile under the pointer (yellow while carrying)
     const spot = tileAt(pointer.x, pointer.y);
     if (spot && !(held === null && isApple(spot))) {
-      push();
-      translate((spot.col - MID) * TILE, -6, (spot.row - MID) * TILE);
-      noFill();
-      stroke(held ? '#ffd23f' : '#ffffff');
-      strokeWeight(3);
-      box(TILE, 12, TILE);
-      pop();
+      View.drawOutline(spot, held ? '#ffd23f' : '#ffffff');
     }
 
-    const air = screenToFloor(pointer.x, pointer.y, 'lifted');
-
-    // the carried tile floats under the pointer, a bit bigger and with a
-    // yellow border so it stands out from the map below
+    // the carried tile floats under the pointer
     if (held) {
-      push();
-      translate(air.x, -LIFT, air.z);
-      scale(1.15);
-      grid[held.row][held.col].draw(0, 0);
-      noFill();
-      stroke('#ffd23f');
-      strokeWeight(4);
-      box(TILE, 10, TILE);
-      pop();
+      const air = screenToFloor(pointer.x, pointer.y, 'lifted');
+      View.drawCarried(grid[held.row][held.col], air.x, air.z);
+
+      if (frameCount % DRAG_SYNC_FRAMES === 0) {
+        Net.send('drag', { x: air.x, z: air.z, spot });   // spot: the tile it would land on, or null
+      }
     }
   }
 
 
-  // the empty ground left behind while a tile is carried
-  function emptySpot(x, z) {
-    push();
-    translate(x, 0, z);
-    fill(COLORS.ground);
-    box(TILE - 2, 8, TILE - 2);
-    pop();
+  // ================= the worm =================
+  // The Worm class (worm.js) knows how to walk, turn and draw itself.
+  // The rules for WHERE it walks depend on this grid, so they live here.
+  //
+  // Worm coordinates are the map's floor: worm x = world x, worm y = world z,
+  // so 'up' is north (row - 1) and 'down' is south (row + 1).
+  //
+  // The worm walks from tile center to tile center. At each center it picks
+  // a road out (never the one it came in by):
+  //   - one or more roads lead on to a connected tile: take the one whose next
+  //     tile is closest to the middle of the grid (straight wins a tie)
+  //   - roads exist but all end at the grid's edge or at a tile with no road
+  //     facing back: walk to the end of one, stop BUMP_FRAMES, turn around
+  //   - no road at all: stop BUMP_FRAMES and turn around on the spot
+
+  // start on a random road tile along the outer edge of the grid
+  // (first or last row, first or last column; blocking tiles have no road)
+  function makeWorm() {
+    const edge = [];
+    for (let row = 0; row < SIZE; row++) {
+      for (let col = 0; col < SIZE; col++) {
+        const onEdge = row === 0 || row === SIZE - 1 || col === 0 || col === SIZE - 1;
+        if (onEdge && grid[row][col].type !== 'blocking') edge.push({ row, col });
+      }
+    }
+    // Math.random, not p5's random(): tiles.js calls randomSeed() while drawing
+    const { row, col } = edge[floor(Math.random() * edge.length)];
+
+    const dir = SIDES.find((d, side) => grid[row][col].opensTo(side));
+    const c = centerOf(row, col);
+    worm = View.makeWorm(c.x, c.y, dir);
+
+    target = centerTarget(row, col);   // already there: chooses a road on the first frame
+  }
+
+
+  // walk toward the target; when it's reached, decide what to do next
+  function steerWorm() {
+    if (!worm) return;   // sprites still loading
+
+    if (waitFrames > 0) {
+      waitFrames--;
+      if (waitFrames === 0) turnWormAround();
+      return;
+    }
+
+    const h = worm.head;
+    worm.update(dist(h.x, h.y, target.x, target.y));
+    if (dist(h.x, h.y, target.x, target.y) < 0.01) {
+      h.x = target.x;
+      h.y = target.y;
+      if (target.kind === 'bump') bump();
+      else chooseRoad(target.row, target.col);
+    }
+  }
+
+
+  // at the center of a tile: pick the next road (see the rules above)
+  function chooseRoad(row, col) {
+    const back = Worm.OPPOSITE[worm.dir];
+    const roads = SIDES.filter((d, side) => d !== back && grid[row][col].opensTo(side));
+    const onward = roads.filter((d) => connects(row, col, d));
+
+    if (onward.length > 0) {
+      const d = closestToMiddle(row, col, onward);
+      worm.go(d);
+      const step = Worm.DIRS[d];
+      target = centerTarget(row + step.y, col + step.x);
+    } else if (roads.length > 0) {
+      const d = closestToMiddle(row, col, roads);
+      worm.go(d);
+      target = bumpTarget(row, col, d);
+    } else {
+      bump();
+    }
+  }
+
+
+  // can the worm leave (row, col) by side `dir` and land on a road?
+  function connects(row, col, dir) {
+    const step = Worm.DIRS[dir];
+    const r = row + step.y;
+    const c = col + step.x;
+    if (r < 0 || r >= SIZE || c < 0 || c >= SIZE) return false;   // the grid's edge
+    const facingBack = SIDES.indexOf(Worm.OPPOSITE[dir]);
+    return grid[r][c].opensTo(facingBack);
+  }
+
+
+  // of these directions, the one whose next tile is nearest the grid's
+  // middle; on a tie keep going straight, otherwise the first one listed
+  function closestToMiddle(row, col, dirs) {
+    const away = (d) => {
+      const step = Worm.DIRS[d];
+      return (row + step.y - MID) ** 2 + (col + step.x - MID) ** 2;
+    };
+    return dirs.reduce((best, d) => {
+      if (away(d) < away(best)) return d;
+      if (away(d) === away(best) && d === worm.dir) return d;
+      return best;
+    });
+  }
+
+
+  // stand still, then turn around
+  function bump() {
+    worm.stop();
+    waitFrames = BUMP_FRAMES;
+  }
+
+
+  function turnWormAround() {
+    worm.turnAround();
+    if (target.kind === 'bump') {
+      target = centerTarget(target.row, target.col);   // back to the middle of this tile
+    } else {
+      chooseRoad(target.row, target.col);              // turned on a tile's center
+    }
+  }
+
+
+  // map position of a tile's center, in worm coordinates
+  function centerOf(row, col) {
+    return { x: (col - MID) * TILE, y: (row - MID) * TILE };
+  }
+
+
+  function centerTarget(row, col) {
+    return { ...centerOf(row, col), row, col, kind: 'center' };
+  }
+
+
+  // the end of the road on side `dir` of (row, col): the tile's border
+  function bumpTarget(row, col, dir) {
+    const c = centerOf(row, col);
+    const step = Worm.DIRS[dir];
+    return {
+      x: c.x + step.x * TILE / 2,
+      y: c.y + step.y * TILE / 2,
+      row, col, kind: 'bump',
+    };
+  }
+
+
+  // ================= sharing with the guest =================
+  // The host runs the game; the guest only shows it (see guest.js).
+  //   'sync'       everything, when the guest's sketch is ready
+  //   'grab'       a tile was picked up
+  //   'drag'       where the carried tile floats (every DRAG_SYNC_FRAMES)
+  //   'tile_move'  the tile was dropped: swapped (to) or sent back (to: null)
+  //   'worm_turn'  the worm turned, stopped or started again
+  //   'worm_pos'   the worm, re-sent now and then so the guest never drifts
+
+  function shareEverything() {
+    Net.send('sync', {
+      grid,                                // Tiles turn into { type, rot, seed }
+      held,
+      worm: worm ? wormState() : null,     // null while the sprites still load
+    });
+    sentWorm = null;                       // make sure the next worm update goes out
+  }
+
+
+  // the worm's path is a few points (head + corners), so just send all of it
+  function wormState() {
+    return { path: worm.path, dir: worm.dir, moving: worm.moving };
+  }
+
+
+  // send the worm when it changes direction or starts/stops, and every
+  // WORM_SYNC_FRAMES anyway; in between the guest walks it on its own
+  function shareWorm() {
+    if (!worm) return;
+    const changed = !sentWorm || worm.dir !== sentWorm.dir || worm.moving !== sentWorm.moving;
+    if (changed) {
+      Net.send('worm_turn', wormState());
+      sentWorm = { dir: worm.dir, moving: worm.moving };
+    } else if (frameCount % WORM_SYNC_FRAMES === 0) {
+      Net.send('worm_pos', wormState());
+    }
   }
 
 

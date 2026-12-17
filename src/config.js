@@ -8,6 +8,9 @@ const SIZE = 11;          // the map is SIZE x SIZE tiles (use an odd number)
 const MID  = Math.floor(SIZE / 2);   // middle row/col (5 when SIZE is 11), where the apple goes
 const VIEW = SIZE * TILE * 1.1;      // side of the square the camera shows: the grid plus a 10% margin
 
+const WORM_SIZE  = TILE * 0.4;       // each worm segment's width and height
+const WORM_SPEED = TILE * 0.8;       // world units per second
+
 const COLORS = {
   background: '#315329',
   ground:     '#8a8f7a',

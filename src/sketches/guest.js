@@ -1,36 +1,125 @@
+// The guest player's sketch: shows the host's game, but can't move any tiles.
+//
+// The host runs everything (the grid, dragging, the worm's decisions) and
+// sends it over Net (see "sharing with the guest" in host.js). This sketch
+// only keeps a copy of that state and draws it with the same View as the host.
+// Same contract as host.js: script.js installs the returned hooks once the
+// game starts.
+
 const GuestSketch = (() => {
+  let grid = null;      // grid[row][col] = a Tile, from the host's 'sync'
+  let held = null;      // { row, col } of the tile the host is carrying, or null
+  let drag = null;      // the host's last 'drag': { x, z, spot }
+  let air = null;       // where the carried tile is drawn, eased toward drag
+  let worm = null;      // a copy of the host's worm
+
+  const DRAG_EASE = 0.35;   // 'drag' only comes every few frames: glide toward it
+
+
   function _canvasSize() {
     return min(VIEW, windowWidth, windowHeight);
   }
 
-  function setup() {
+
+  async function setup() {
+    listen();
+    frameRate(30);
     createCanvas(_canvasSize(), _canvasSize(), WEBGL);
-    setupCamera();
+    View.setupCamera();
+
+    loadSounds();   // in src/game/audio.js; not awaited
+
+    await Worm.loadSprites();
+    Net.send('ready');   // ask the host for the game (it answers with 'sync')
   }
 
+
   function draw() {
-    background('#ff0000');
-    // TODO: draw the grid the host sends (view only, the guest can't move tiles)
+    background(COLORS.background);
+    if (!grid) return;   // waiting for the host's 'sync'
+
+    View.lights();
+    noStroke();
+
+    // between the host's updates the worm keeps walking on its own;
+    // like on the host, it waits while a tile is carried
+    if (worm && !held) worm.update();
+
+    View.drawGrid(grid, held);
+    View.drawWorm(worm);
+    drawCarried();
   }
+
 
   function windowResized() {
     resizeCanvas(_canvasSize(), _canvasSize());
-    setupCamera();
+    View.setupCamera();
   }
 
-  function setupCamera() {
-    // this references whatever was going on in player1 sketch i thonk
-    const zoom = VIEW / width;
-    ortho(
-      (-width / 2) * zoom,
-      (width / 2) * zoom,
-      (-height / 2) * zoom,
-      (height / 2) * zoom,
-      -5000,
-      5000,
-    );
-    camera(0, -1000, 200, 0, 0, 0, 0, 0, 1);
+
+  // the guest can't move tiles; a click only starts the music
+  function mousePressed() {
+    startMusic();
   }
 
-  return { setup, draw, windowResized };
+
+  function drawCarried() {
+    if (!held || !drag) return;
+    air = air
+      ? { x: lerp(air.x, drag.x, DRAG_EASE), z: lerp(air.z, drag.z, DRAG_EASE) }
+      : { x: drag.x, z: drag.z };
+    if (drag.spot) View.drawOutline(drag.spot, '#ffd23f');
+    View.drawCarried(grid[held.row][held.col], air.x, air.z);
+  }
+
+
+  // ================= messages from the host =================
+
+  function listen() {
+    Net.on('sync', (m) => {
+      grid = m.grid.map((row) => row.map(Tile.from));
+      held = m.held;
+      if (m.worm) copyWorm(m.worm);
+    });
+
+    Net.on('grab', (m) => {
+      held = { row: m.row, col: m.col };
+      drag = null;
+      air = null;
+      playTileSound();
+    });
+
+    Net.on('drag', (m) => {
+      drag = m;
+    });
+
+    Net.on('tile_move', (m) => {
+      if (!grid) return;
+      if (m.to) {
+        const carried = grid[m.from.row][m.from.col];
+        grid[m.from.row][m.from.col] = grid[m.to.row][m.to.col];
+        grid[m.to.row][m.to.col] = carried;
+      }
+      held = null;
+      drag = null;
+      air = null;
+      playTileSound();
+    });
+
+    Net.on('worm_turn', copyWorm);
+    Net.on('worm_pos', copyWorm);
+  }
+
+
+  // take over the host's worm: its path (head + corners), direction and
+  // whether it is walking
+  function copyWorm({ path, dir, moving }) {
+    if (!worm) worm = View.makeWorm(path[0].x, path[0].y, dir);
+    worm.path = path;
+    worm.dir = dir;
+    worm.moving = moving;
+  }
+
+
+  return { setup, draw, windowResized, mousePressed };
 })();

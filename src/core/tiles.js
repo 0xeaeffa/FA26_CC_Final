@@ -36,6 +36,11 @@ class Tile {
     return new Tile(Tile.pickType(), floor(random(4)), floor(random(100000)));
   }
 
+  // rebuild a tile from its JSON ({ type, rot, seed }), e.g. one the host sent
+  static from({ type, rot, seed }) {
+    return new Tile(type, rot, seed);
+  }
+
   // weighted random pick: roll a number from 0 to 100 and see which
   // type's slice of the 100 it lands in
   static pickType() {
@@ -49,6 +54,12 @@ class Tile {
 
   get open() {
     return Tile.OPENINGS[this.type];
+  }
+
+  // is this side open on the map, after rotation? side: 0 N, 1 E, 2 S, 3 W
+  // (rot turns the tile clockwise, so map side s shows the tile's side s - rot)
+  opensTo(side) {
+    return this.open[(side - this.rot + 4) % 4] === 1;
   }
 
   isApple() {
