@@ -1,6 +1,6 @@
 // ================= the Tile class =================
 // Each tile is a 3x3 grid of cells: the middle and the open sides are road,
-// every other cell is a building. Uses TILE, CELL and COLORS from sketch.js.
+// every other cell is a building. Uses TILE, CELL and COLORS from config.js.
 
 class Tile {
   // which sides of each tile type are open, before rotation   [N, E, S, W]
