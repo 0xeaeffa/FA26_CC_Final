@@ -51,6 +51,7 @@ function HostSketch() {
 
     loadSounds();   // in src/game/audio.js; not awaited, so the map shows while the sounds load
 
+    Apple.load();   // not awaited: the apple shows up once its frames are in
     await Promise.all([Worm.loadSprites(), Bird.loadImage()]);
     makeWorm();   // also places the bird
 
