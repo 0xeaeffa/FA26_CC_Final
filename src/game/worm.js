@@ -18,6 +18,7 @@ class Worm {
     down: { x: 0, y: 1 },
     up: { x: 0, y: -1 },
   };
+  static OPPOSITE = { right: 'left', left: 'right', down: 'up', up: 'down' };
 
   static WALK_FPS = 5;
   static WALK_FRAMES = 3;
@@ -66,6 +67,10 @@ class Worm {
     this.moving = false;
     this.walkTime = 0; // seconds spent walking, drives the walk cycle
 
+    // moves the drawing to a segment's (x, y). The default is plain 2D; a 3D
+    // sketch can replace it to put the worm into its world (see host.js)
+    this.place = (x, y) => translate(x, y);
+
     const d = Worm.DIRS[dir];
     const length = this.spacing * (Worm.PARTS.length - 1);
     this.path = [
@@ -92,12 +97,20 @@ class Worm {
     this.moving = false;
   }
 
-  update() {
+  // 180: walk back the way it came (the body follows through the turn)
+  turnAround() {
+    this.go(Worm.OPPOSITE[this.dir]);
+  }
+
+  // walk for one frame. maxStep caps the distance, so the head can stop
+  // exactly on a point instead of overshooting it
+  update(maxStep = Infinity) {
     if (!this.moving) return;
     const dt = deltaTime / 1000;
+    const step = min(this.speed * dt, maxStep);
     const d = Worm.DIRS[this.dir];
-    this.head.x += d.x * this.speed * dt;
-    this.head.y += d.y * this.speed * dt;
+    this.head.x += d.x * step;
+    this.head.y += d.y * step;
     this.walkTime += dt;
     this.trimPath();
   }
@@ -173,7 +186,7 @@ class Worm {
     if (Array.isArray(img)) img = img[frame]; // body: pick the walk frame
 
     push();
-    translate(x, y);
+    this.place(x, y);
     if (dir === 'left') scale(-1, 1); // the side art faces right
     imageMode(CENTER);
     image(img, 0, 0, this.size, this.size);

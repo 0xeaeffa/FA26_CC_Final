@@ -15,13 +15,30 @@ const HostSketch = (() => {
   let pointer = { x: 0, y: 0 };       // mouse position, in screen pixels
   let floorMap = {};                  // used to turn screen pixels into positions on the map
 
+  // the camera, from above and a little south (see setupCamera)
+  const CAMERA_HEIGHT = 1000;
+  const CAMERA_SOUTH = 200;
 
-  function setup() {
+  // the worm walks the roads on its own (see "the worm" below)
+  const WORM_SIZE = TILE * 0.4;       // each segment's width and height
+  const WORM_SPEED = TILE * 0.8;      // world units per second
+  const WORM_LIFT = 12;               // how high above the ground the sprites float
+  const BUMP_FRAMES = 15;             // how long it stands still at an edge or dead end
+  const SIDES = ['up', 'right', 'down', 'left'];   // index = Tile side: 0 N, 1 E, 2 S, 3 W
+  let worm = null;
+  let target = null;                  // where the head is walking to: { x, y, row, col, kind }
+  let waitFrames = 0;                 // > 0 while the worm stands still before turning around
+
+
+  async function setup() {
     createCanvas(windowWidth, windowHeight, WEBGL);
     setupCamera();
     makeGrid();
 
     loadSounds();   // in src/game/audio.js; not awaited, so the map shows while the sounds load
+
+    await Worm.loadSprites();
+    makeWorm();
   }
 
 
@@ -36,7 +53,10 @@ const HostSketch = (() => {
     directionalLight(255, 255, 255, -0.4, 1, -0.6);
     noStroke();
 
+    if (!held) steerWorm();   // the worm waits while a tile is being carried
+
     drawGrid();
+    drawWorm();
     drawDragging();
   }
 
@@ -56,7 +76,7 @@ const HostSketch = (() => {
     // from above, tilted a little to look north: the camera sits 200 south (+z).
     // p5's "up" vector points to the BOTTOM of the screen, so up = (0, 0, 1)
     // puts south at the bottom and north (row 0) at the top
-    camera(0, -1000, 200, 0, 0, 0, 0, 0, 1);
+    camera(0, -CAMERA_HEIGHT, CAMERA_SOUTH, 0, 0, 0, 0, 0, 1);
   }
 
 
@@ -211,6 +231,172 @@ const HostSketch = (() => {
     translate(x, 0, z);
     fill(COLORS.ground);
     box(TILE - 2, 8, TILE - 2);
+    pop();
+  }
+
+
+  // ================= the worm =================
+  // The Worm class (worm.js) knows how to walk, turn and draw itself.
+  // The rules for WHERE it walks depend on this grid, so they live here.
+  //
+  // Worm coordinates are the map's floor: worm x = world x, worm y = world z,
+  // so 'up' is north (row - 1) and 'down' is south (row + 1).
+  //
+  // The worm walks from tile center to tile center. At each center it picks
+  // a road out (never the one it came in by):
+  //   - one or more roads lead on to a connected tile: take the one whose next
+  //     tile is closest to the middle of the grid (straight wins a tie)
+  //   - roads exist but all end at the grid's edge or at a tile with no road
+  //     facing back: walk to the end of one, stop BUMP_FRAMES, turn around
+  //   - no road at all: stop BUMP_FRAMES and turn around on the spot
+
+  // start on a random road tile along the outer edge of the grid
+  // (first or last row, first or last column; blocking tiles have no road)
+  function makeWorm() {
+    const edge = [];
+    for (let row = 0; row < SIZE; row++) {
+      for (let col = 0; col < SIZE; col++) {
+        const onEdge = row === 0 || row === SIZE - 1 || col === 0 || col === SIZE - 1;
+        if (onEdge && grid[row][col].type !== 'blocking') edge.push({ row, col });
+      }
+    }
+    // Math.random, not p5's random(): tiles.js calls randomSeed() while drawing
+    const { row, col } = edge[floor(Math.random() * edge.length)];
+
+    const dir = SIDES.find((d, side) => grid[row][col].opensTo(side));
+    const c = centerOf(row, col);
+    worm = new Worm(c.x, c.y, { size: WORM_SIZE, speed: WORM_SPEED, dir });
+
+    // stand the sprites up on the map, facing the camera
+    const faceCamera = atan2(CAMERA_HEIGHT, CAMERA_SOUTH);
+    worm.place = (x, y) => {
+      translate(x, -WORM_LIFT, y);
+      rotateX(faceCamera);
+    };
+
+    target = centerTarget(row, col);   // already there: chooses a road on the first frame
+  }
+
+
+  // walk toward the target; when it's reached, decide what to do next
+  function steerWorm() {
+    if (!worm) return;   // sprites still loading
+
+    if (waitFrames > 0) {
+      waitFrames--;
+      if (waitFrames === 0) turnWormAround();
+      return;
+    }
+
+    const h = worm.head;
+    worm.update(dist(h.x, h.y, target.x, target.y));
+    if (dist(h.x, h.y, target.x, target.y) < 0.01) {
+      h.x = target.x;
+      h.y = target.y;
+      if (target.kind === 'bump') bump();
+      else chooseRoad(target.row, target.col);
+    }
+  }
+
+
+  // at the center of a tile: pick the next road (see the rules above)
+  function chooseRoad(row, col) {
+    const back = Worm.OPPOSITE[worm.dir];
+    const roads = SIDES.filter((d, side) => d !== back && grid[row][col].opensTo(side));
+    const onward = roads.filter((d) => connects(row, col, d));
+
+    if (onward.length > 0) {
+      const d = closestToMiddle(row, col, onward);
+      worm.go(d);
+      const step = Worm.DIRS[d];
+      target = centerTarget(row + step.y, col + step.x);
+    } else if (roads.length > 0) {
+      const d = closestToMiddle(row, col, roads);
+      worm.go(d);
+      target = bumpTarget(row, col, d);
+    } else {
+      bump();
+    }
+  }
+
+
+  // can the worm leave (row, col) by side `dir` and land on a road?
+  function connects(row, col, dir) {
+    const step = Worm.DIRS[dir];
+    const r = row + step.y;
+    const c = col + step.x;
+    if (r < 0 || r >= SIZE || c < 0 || c >= SIZE) return false;   // the grid's edge
+    const facingBack = SIDES.indexOf(Worm.OPPOSITE[dir]);
+    return grid[r][c].opensTo(facingBack);
+  }
+
+
+  // of these directions, the one whose next tile is nearest the grid's
+  // middle; on a tie keep going straight, otherwise the first one listed
+  function closestToMiddle(row, col, dirs) {
+    const away = (d) => {
+      const step = Worm.DIRS[d];
+      return (row + step.y - MID) ** 2 + (col + step.x - MID) ** 2;
+    };
+    return dirs.reduce((best, d) => {
+      if (away(d) < away(best)) return d;
+      if (away(d) === away(best) && d === worm.dir) return d;
+      return best;
+    });
+  }
+
+
+  // stand still, then turn around
+  function bump() {
+    worm.stop();
+    waitFrames = BUMP_FRAMES;
+  }
+
+
+  function turnWormAround() {
+    worm.turnAround();
+    if (target.kind === 'bump') {
+      target = centerTarget(target.row, target.col);   // back to the middle of this tile
+    } else {
+      chooseRoad(target.row, target.col);              // turned on a tile's center
+    }
+  }
+
+
+  // map position of a tile's center, in worm coordinates
+  function centerOf(row, col) {
+    return { x: (col - MID) * TILE, y: (row - MID) * TILE };
+  }
+
+
+  function centerTarget(row, col) {
+    return { ...centerOf(row, col), row, col, kind: 'center' };
+  }
+
+
+  // the end of the road on side `dir` of (row, col): the tile's border
+  function bumpTarget(row, col, dir) {
+    const c = centerOf(row, col);
+    const step = Worm.DIRS[dir];
+    return {
+      x: c.x + step.x * TILE / 2,
+      y: c.y + step.y * TILE / 2,
+      row, col, kind: 'bump',
+    };
+  }
+
+
+  // sprites are flat pictures: no lights (they'd shade them), and no depth
+  // test, so the see-through parts of one segment don't cut holes in the
+  // next and the worm is never hidden behind a building
+  function drawWorm() {
+    if (!worm) return;
+    const gl = drawingContext;
+    push();
+    noLights();
+    gl.disable(gl.DEPTH_TEST);
+    worm.draw();
+    gl.enable(gl.DEPTH_TEST);
     pop();
   }
 

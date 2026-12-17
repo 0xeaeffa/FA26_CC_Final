@@ -51,6 +51,12 @@ class Tile {
     return Tile.OPENINGS[this.type];
   }
 
+  // is this side open on the map, after rotation? side: 0 N, 1 E, 2 S, 3 W
+  // (rot turns the tile clockwise, so map side s shows the tile's side s - rot)
+  opensTo(side) {
+    return this.open[(side - this.rot + 4) % 4] === 1;
+  }
+
   isApple() {
     return this.type === 'apple';
   }
