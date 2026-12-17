@@ -15,6 +15,7 @@
     <script src="src/core/audio.js"></script>
     <script src="src/core/tiles.js"></script>
     <script src="src/core/worm.js"></script>
+    <script src="src/core/bird.js"></script>
     <script src="src/core/view.js"></script>
     <script src="src/sketches/host.js"></script>
     <script src="src/sketches/guest.js"></script>
@@ -32,6 +33,14 @@
       </div>
       <!-- <button id="btn-solo">Play solo</button> -->
       <p id="lobby-status"></p>
+    </div>
+
+    <!-- shown over the last frame of the game when it ends (see script.js) -->
+    <div id="endscreen" hidden>
+      <h1 id="end-title"></h1>
+      <p id="end-reason"></p>
+      <button id="btn-rematch">Play again</button>
+      <p id="end-status"></p>
     </div>
 
     <!-- <p id="help">

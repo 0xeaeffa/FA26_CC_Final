@@ -1,11 +1,14 @@
 // The host player's sketch: the tile-swapping map.
 //
-// Nothing runs on page load. script.js installs the returned hooks as p5's
-// global setup/draw/... and starts p5 once the players are connected.
-// Everything lives inside this function so host.js and guest.js can't clash
-// on global names.
+// Nothing runs on page load. script.js calls HostSketch() once per game,
+// installs the returned hooks as p5's global setup/draw/... and starts p5.
+// Calling it again makes a brand-new game (fresh grid, worm, bird...), which
+// is how a rematch starts. Everything lives inside this function so host.js
+// and guest.js can't clash on global names.
+//
+// The host decides how the game ends (see "the end of the game" below).
 
-const HostSketch = (() => {
+function HostSketch() {
   // grid[row][col] = a Tile (see tiles.js)
   let grid = [];
 
@@ -26,9 +29,20 @@ const HostSketch = (() => {
   const WORM_SYNC_FRAMES = 30;        // re-send the worm every 30 frames, in case of drift
   let sentWorm = null;                // { dir, moving } last sent to the guest
 
+  // the guest's bird: the guest steers it and sends where it is
+  const BIRD_EASE = 0.35;             // 'bird' comes every few frames: glide toward it quickly
+  let bird = null;
+  let guestReady = false;             // the guest's sketch has started and asked for the game
+
+  let over = null;                    // who won ('worm' | 'bird') once the game is over
+
 
   async function setup() {
-    Net.on('ready', shareEverything);   // the guest's sketch has started: send it the game
+    Net.on('ready', () => {             // the guest's sketch has started: send it the game
+      guestReady = true;
+      shareEverything();
+    });
+    Net.on('bird', (m) => bird && !over && bird.aim(m));
 
     frameRate(30);
     createCanvas(windowWidth, windowHeight, WEBGL);
@@ -37,8 +51,11 @@ const HostSketch = (() => {
 
     loadSounds();   // in src/game/audio.js; not awaited, so the map shows while the sounds load
 
-    await Worm.loadSprites();
-    makeWorm();
+    await Promise.all([Worm.loadSprites(), Bird.loadImage()]);
+    makeWorm();   // also places the bird
+
+    // the guest may have asked for the game while this was loading
+    if (guestReady) shareEverything();
   }
 
 
@@ -52,11 +69,16 @@ const HostSketch = (() => {
     View.lights();
     noStroke();
 
-    if (!held) steerWorm();   // the worm waits while a tile is being carried
-    shareWorm();
+    if (!over) {
+      if (!held) steerWorm();   // the worm waits while a tile is being carried
+      shareWorm();
+    }
+    if (bird) bird.update();  // after the game it only sways in place
+    if (!over) checkCatch();
 
     View.drawGrid(grid, held);
-    View.drawWorm(worm);
+    View.drawFlat(worm);
+    View.drawFlat(bird);
     drawDragging();
   }
 
@@ -91,6 +113,7 @@ const HostSketch = (() => {
 
   function mousePressed() {
     startMusic();
+    if (over) return;   // no more tile moves once the game is over
     pointer.x = mouseX;
     pointer.y = mouseY;
     grabTile();
@@ -207,7 +230,8 @@ const HostSketch = (() => {
   //   - no road at all: stop BUMP_FRAMES and turn around on the spot
 
   // start on a random road tile along the outer edge of the grid
-  // (first or last row, first or last column; blocking tiles have no road)
+  // (first or last row, first or last column; blocking tiles have no road).
+  // The bird starts on the opposite tile: row 0 / col 0 <-> row SIZE-1 / col SIZE-1
   function makeWorm() {
     const edge = [];
     for (let row = 0; row < SIZE; row++) {
@@ -222,6 +246,9 @@ const HostSketch = (() => {
     const dir = SIDES.find((d, side) => grid[row][col].opensTo(side));
     const c = centerOf(row, col);
     worm = View.makeWorm(c.x, c.y, dir);
+
+    const opposite = centerOf(SIZE - 1 - row, SIZE - 1 - col);
+    bird = View.makeBird(opposite.x, opposite.y, BIRD_EASE);
 
     target = centerTarget(row, col);   // already there: chooses a road on the first frame
   }
@@ -243,6 +270,7 @@ const HostSketch = (() => {
       h.x = target.x;
       h.y = target.y;
       if (target.kind === 'bump') bump();
+      else if (isApple(target)) endRound('worm');   // made it to the apple
       else chooseRoad(target.row, target.col);
     }
   }
@@ -349,6 +377,7 @@ const HostSketch = (() => {
       grid,                                // Tiles turn into { type, rot, seed }
       held,
       worm: worm ? wormState() : null,     // null while the sprites still load
+      bird: bird ? { x: bird.x, y: bird.y } : null,   // where the guest's bird starts
     });
     sentWorm = null;                       // make sure the next worm update goes out
   }
@@ -375,5 +404,34 @@ const HostSketch = (() => {
 
 
   // the p5 hooks script.js installs (add keyPressed etc. here when needed)
-  return { setup, draw, windowResized, mousePressed, mouseReleased };
-})();
+  // ================= the end of the game =================
+  // The host checks both endings, so the two players can never disagree:
+  //   - the worm reaches the apple (the center of the middle tile): the worm wins
+  //   - the bird gets within CATCH_RADIUS of any worm segment: the bird wins
+  // whichever happens first. Then everything stops and both end screens show.
+
+  function checkCatch() {
+    if (!worm || !bird) return;
+    for (let i = 0; i < Worm.PARTS.length; i++) {
+      const p = worm.pointBack(i * worm.spacing);
+      if (dist(p.x, p.y, bird.x, bird.y) < CATCH_RADIUS) {
+        endRound('bird');
+        return;
+      }
+    }
+  }
+
+
+  function endRound(winner) {
+    if (over) return;
+    over = winner;
+    held = null;        // a carried tile goes back where it came from
+    bird.aim(null);     // the bird stays put (and keeps swaying)
+    Net.send('gameover', { winner });
+    showEndScreen(winner);   // in script.js
+  }
+
+
+  // the p5 hooks script.js installs (add keyPressed etc. here when needed)
+  return { hooks: { setup, draw, windowResized, mousePressed, mouseReleased } };
+}

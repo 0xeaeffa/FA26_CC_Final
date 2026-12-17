@@ -8,8 +8,15 @@ const SIZE = 11;          // the map is SIZE x SIZE tiles (use an odd number)
 const MID  = Math.floor(SIZE / 2);   // middle row/col (5 when SIZE is 11), where the apple goes
 const VIEW = SIZE * TILE * 1.1;      // side of the square the camera shows: the grid plus a 10% margin
 
-const WORM_SIZE  = TILE * 0.4;       // each worm segment's width and height
-const WORM_SPEED = TILE * 0.8;       // world units per second
+const WORM_SIZE  = TILE * 0.4;
+const WORM_SPEED = TILE * 0.8;
+
+const BIRD_SIZE   = TILE * 1.6;
+const BIRD_FOLLOW = 0.0066;
+const BIRD_KEEPOUT = TILE * 2;
+
+const CATCH_RADIUS = TILE * 0.4;     // the bird catches the worm when it is this close to any of its segments (on the map)
+
 
 const COLORS = {
   background: '#315329',

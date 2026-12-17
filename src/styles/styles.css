@@ -42,6 +42,22 @@ canvas {
   display: none;
 }
 
+/* over the frozen game: darkened, so the last moment still shows through */
+#endscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  background: rgba(0, 0, 0, 0.45);
+}
+#endscreen[hidden] {
+  display: none;
+}
+
 #help {
   position: fixed;
   left: 16px;
